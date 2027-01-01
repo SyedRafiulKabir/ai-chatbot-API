@@ -1,60 +1,103 @@
 const express = require("express");
-const jwt = require("jsonwebtoken");
 const bcrypt = require("bcryptjs");
+const User = require("../models/userModel");
+const authMiddleware = require("../middleware/authMiddleware");
+const { signToken } = require("../utils/jwt");
 
-const User = require("../models/userModel"); // Assume you have a User model
 const router = express.Router();
 
-// ✅ Register a new user
-router.post("/register", async (req, res) => {
-    const { username, email, password } = req.body;
+const createAuthToken = (user) =>
+    signToken(
+        { userId: user._id.toString(), email: user.email },
+        process.env.JWT_SECRET,
+        { expiresIn: "7d" }
+    );
 
+const formatUser = (user) => ({
+    id: user._id.toString(),
+    username: user.username,
+    email: user.email,
+});
+
+// Register a new user
+router.post("/register", async (req, res, next) => {
     try {
-        const existingUser = await User.findOne({ email });
+        const { username, email, password } = req.body;
+
+        if (!username || !username.trim()) {
+            return res.status(400).json({ message: "Username is required." });
+        }
+        if (!email || !email.includes("@")) {
+            return res.status(400).json({ message: "A valid email is required." });
+        }
+        if (!password || password.length < 6) {
+            return res
+                .status(400)
+                .json({ message: "Password must be at least 6 characters." });
+        }
+
+        const normalizedEmail = email.trim().toLowerCase();
+        const existingUser = await User.findOne({ email: normalizedEmail });
         if (existingUser) {
-            return res.status(400).json({ message: "User already exists" });
+            return res.status(409).json({ message: "An account with this email already exists." });
         }
 
         const hashedPassword = await bcrypt.hash(password, 10);
-        const newUser = new User({ username, email, password: hashedPassword });
+        const newUser = await User.create({
+            username: username.trim(),
+            email: normalizedEmail,
+            password: hashedPassword,
+        });
 
-        await newUser.save();
-        res.status(201).json({ message: "User registered successfully" });
+        const token = createAuthToken(newUser);
+        res.status(201).json({
+            message: "User registered successfully.",
+            token,
+            user: formatUser(newUser),
+        });
     } catch (error) {
-        res.status(500).json({ message: "Server error" });
+        next(error);
     }
 });
 
-// ✅ Login & Generate JWT
-router.post("/login", async (req, res) => {
-    const { email, password } = req.body;
-
+// Login & generate JWT
+router.post("/login", async (req, res, next) => {
     try {
-        const user = await User.findOne({ email });
+        const { email, password } = req.body;
+        if (!email || !password) {
+            return res.status(400).json({ message: "Email and password are required." });
+        }
+
+        const user = await User.findOne({ email: email.trim().toLowerCase() });
         if (!user) {
-            return res.status(400).json({ message: "Invalid credentials" });
+            return res.status(401).json({ message: "Invalid email or password." });
         }
 
         const isMatch = await bcrypt.compare(password, user.password);
         if (!isMatch) {
-            return res.status(400).json({ message: "Invalid credentials" });
+            return res.status(401).json({ message: "Invalid email or password." });
         }
 
-        const token = jwt.sign({ userId: user._id, email: user.email }, process.env.JWT_SECRET, { expiresIn: "1h" });
-
-        res.json({ token });
+        const token = createAuthToken(user);
+        res.json({
+            token,
+            user: formatUser(user),
+        });
     } catch (error) {
-        res.status(500).json({ message: "Server error" });
+        next(error);
     }
 });
-//test jwt
-router.post("/test-jwt", (req, res) => {
+
+// Get currently authenticated user
+router.get("/me", authMiddleware, async (req, res, next) => {
     try {
-        const token = jwt.sign({ test: "Hello World" }, process.env.JWT_SECRET, { expiresIn: "1m" });
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        res.json({ token, decoded });
+        const user = await User.findById(req.user.userId).select("-password");
+        if (!user) {
+            return res.status(404).json({ message: "User not found." });
+        }
+        res.json({ user: formatUser(user) });
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        next(error);
     }
 });
 
