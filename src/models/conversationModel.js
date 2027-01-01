@@ -1,15 +1,42 @@
 const mongoose = require("mongoose");
 
+const messageSchema = new mongoose.Schema(
+    {
+        role: {
+            type: String,
+            enum: ["user", "assistant"],
+            required: true,
+        },
+        content: {
+            type: String,
+            required: true,
+        },
+        toolUsed: {
+            type: String,
+            default: null,
+        },
+        timestamp: {
+            type: Date,
+            default: Date.now,
+        },
+    },
+    { _id: false }
+);
+
 const conversationSchema = new mongoose.Schema(
     {
-        userId: { type: String, required: true }, // Unique identifier for the user
-        messages: [
-            {
-                sender: { type: String, enum: ["user", "bot"], required: true },
-                text: { type: String, required: true },
-                timestamp: { type: Date, default: Date.now },
-            },
-        ],
+        userId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            required: true,
+            index: true,
+        },
+        title: {
+            type: String,
+            default: "New Chat",
+            trim: true,
+        },
+        messages: [messageSchema],
     },
     { timestamps: true }
 );

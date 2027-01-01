@@ -1,18 +1,21 @@
 const express = require("express");
-const { chatWithAI, getConversation } = require("../controllers/chatController");
+const authMiddleware = require("../middleware/authMiddleware");
+const {
+    listConversations,
+    createConversation,
+    getConversationById,
+    deleteConversation,
+    chatWithAI,
+} = require("../controllers/chatController");
 
 const router = express.Router();
 
-router.get("/history/:userId", async (req, res) => {
-    try {
-        const { userId } = req.params;
-        const history = await getConversation(userId);
-        res.json(history);
-    } catch (error) {
-        res.status(500).json({ error: error.message });
-    }
-});
+router.use(authMiddleware);
 
-router.post("/chat", chatWithAI);
+router.get("/conversations", listConversations);
+router.post("/conversations", createConversation);
+router.get("/conversations/:id", getConversationById);
+router.delete("/conversations/:id", deleteConversation);
+router.post("/", chatWithAI);
 
 module.exports = router;

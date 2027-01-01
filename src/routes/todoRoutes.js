@@ -1,20 +1,20 @@
 const express = require("express");
-const { createToDo, getToDos, updateToDo, deleteToDo } = require("../controllers/todoController");
-const authMiddleware = require("../middleware/authMiddleware"); // Import middleware
-
+const {
+    createToDo,
+    getToDos,
+    updateToDo,
+    deleteToDo,
+} = require("../controllers/todoController");
+const authMiddleware = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
-// ✅ Create a new To-Do
-router.post("/", authMiddleware, createToDo);
+router.use(authMiddleware);
 
-// ✅ Get all To-Do items for a user
-router.get("/:userId", authMiddleware, getToDos);
-
-// ✅ Update a To-Do item
-router.put("/:id", authMiddleware, updateToDo);
-
-// ✅ Delete a To-Do item
-router.delete("/:id", authMiddleware, deleteToDo);
+router.get("/", getToDos);
+router.get("/:userId", getToDos);
+router.post("/", createToDo);
+router.put("/:id", updateToDo);
+router.delete("/:id", deleteToDo);
 
 module.exports = router;
